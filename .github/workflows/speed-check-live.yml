@@ -1,12 +1,15 @@
 name: Speed check (live)
 
-# Runs after Vercel reports a successful production deploy.
+# Runs after Vercel reports a successful deploy of main. This project's Vercel
+# integration reports through commit statuses (no GitHub deployments exist), so
+# the trigger is the `status` event. Like deployment_status, it only runs from
+# the default branch.
 on:
-  deployment_status:
+  status:
 
 jobs:
   lighthouse-live:
-    if: github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production'
+    if: github.event.context == 'Vercel' && github.event.state == 'success' && contains(github.event.branches.*.name, 'main')
     runs-on: ubuntu-latest
     env:
       LHCI_URL: https://pegasus-43-psi.vercel.app/
