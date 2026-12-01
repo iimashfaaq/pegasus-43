@@ -21,3 +21,9 @@ Build a phone-first product page for the Nike Pegasus 43 (Black/White-Volt, $140
 Record a Slow 4G phone trace with Chrome DevTools MCP on a 375 x 812 CSS px viewport at 3x pixel density with mobile on, Slow 4G (150 ms round trip, 1638.4 Kbps) and a 4x CPU slowdown. Do not judge the size grid from a desktop trace or an unthrottled trace. Report back with what moves in the grid.
 
 Resource: Web Platform Slow 4G Mobile Check Profile.yaml.
+
+# Prompt: Live Vercel deploy and mobile Lighthouse
+
+Use the stock list dated 8 December 2026, not the older file. Deploy the Pegasus 43 page live on Vercel. All 26 sizes always show, sold-out ones as disabled buttons, greyed with a dashed border and the text 'Sold out', not tappable, still at least 44 by 44 CSS pixels. Run mobile Lighthouse on the live URL, not localhost.
+
+Resource: Pegasus Size and Stock Snapshot, 8 December 2026.json.
