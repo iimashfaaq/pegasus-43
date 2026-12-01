@@ -1,0 +1,3 @@
+# Lighthouse reports are generated launch evidence, not source code.
+# Exclude them from GitHub's language stats (linguist) and collapse them in diffs.
+reports/** linguist-generated=true
