@@ -4,7 +4,17 @@ https://pegasus-43-psi.vercel.app/
 
 Phone-first product page for the Nike Pegasus 43 (Black/White-Volt, $140), built with Next.js.
 
+## Live stock
+
+- The size picker requests [`/api/stock`](app/api/stock/route.ts) once on load, then 15 seconds after each reply. It pauses while the tab is hidden and refreshes when the tab comes back.
+- [`getStock()`](app/lib/stock-source.ts) is the only code that knows where stock comes from. For now it reads the 8 December snapshot. To use a real inventory service, replace its body and keep the return type: `sku`, `stock_status` and `stock_quantity` for each size.
+- An update changes button states only. The list of sizes and their order stay fixed, so the grid does not move.
+- If the selected size sells out, the selection clears, Add to Bag is disabled and the message line says the size just sold out.
+- If a request fails, the page keeps the last stock it received and tries again.
+
 ## Mobile Lighthouse
+
+The runs and screenshot below were made before live stock was added.
 
 Run on 1 December 2026 against the live URL (not localhost), with Lighthouse 13.6.0 and [`lighthouse.config.cjs`](lighthouse.config.cjs): 375 × 812 at 3x, simulated Slow 4G, 4x CPU slowdown, performance category only.
 
@@ -52,7 +62,8 @@ This README, the reports above and the screenshot were added afterwards, with no
 
 ## Limits
 
-- Stock is fixed when the site is built. New stock numbers need a new snapshot file and a redeploy.
+- `/api/stock` reads a file that ships with the deployment, so on Vercel new stock numbers still need a redeploy until a real stock source replaces it.
+- The first HTML carries the stock from build time. The first request after load corrects it.
 - Add to Bag enables when a size is selected, but has no click action yet.
 - The photos are small placeholder SVGs (under 1 KB each). Real product photos are likely to change the load times, so run Lighthouse again after adding them.
 - The first section of `prompt.md` still describes the old sold-out behaviour. Follow [`size-button-states.md`](size-button-states.md) instead.

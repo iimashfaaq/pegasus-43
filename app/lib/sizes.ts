@@ -19,9 +19,22 @@ export type SizeStock = {
   launch_date: string;
 };
 
+export type StockLevel = Pick<SizeStock, "sku" | "stock_status" | "stock_quantity">;
+
 export const sizes: SizeStock[] = (stock as SizeStock[])
   .slice()
   .sort((a, b) => a.display_order - b.display_order);
+
+// Updates stock fields by SKU. The list of sizes and their order never change,
+// so a stock update cannot add, remove or move a button.
+export function applyStock(list: SizeStock[], levels: StockLevel[]): SizeStock[] {
+  const bySku = new Map(levels.map((l) => [l.sku, l]));
+  return list.map((s) => {
+    const level = bySku.get(s.sku);
+    if (!level) return s;
+    return { ...s, stock_status: level.stock_status, stock_quantity: level.stock_quantity };
+  });
+}
 
 export const product = {
   name: sizes[0].product_name,
