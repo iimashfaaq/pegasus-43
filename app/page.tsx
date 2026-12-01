@@ -1,13 +1,17 @@
 import Image from "next/image";
 import SizePicker from "./components/SizePicker";
-import { product, sizes } from "./lib/sizes";
+import { applyStock, product, sizes } from "./lib/sizes";
+import { getStock } from "./lib/stock-source";
 
 const photos = [1, 2, 3].map((n) => ({
   src: `/photos/pegasus-43-${n}.svg`,
   alt: `${product.name} in ${product.colorway}, view ${n} of 3`,
 }));
 
-export default function Page() {
+export default async function Page() {
+  // Stock for the first render. The size picker then keeps it current.
+  const initialSizes = applyStock(sizes, await getStock());
+
   return (
     <main className="pdp">
       <div className="photo-box" data-testid="main-photo">
@@ -31,7 +35,7 @@ export default function Page() {
           ${product.price.toFixed(0)}
         </p>
 
-        <SizePicker sizes={sizes} />
+        <SizePicker sizes={initialSizes} />
       </div>
     </main>
   );

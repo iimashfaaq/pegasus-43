@@ -2,6 +2,7 @@
 
 import { useRef, useState, type KeyboardEvent } from "react";
 import { fmtSize, type SizeStock } from "../lib/sizes";
+import { useLiveStock } from "../lib/useLiveStock";
 
 function messageFor(size: SizeStock | undefined): string {
   if (size?.stock_status === "low_stock") return `Only ${size.stock_quantity} left`;
@@ -10,11 +11,31 @@ function messageFor(size: SizeStock | undefined): string {
 
 const isSoldOut = (s: SizeStock) => s.stock_status === "sold_out";
 
-export default function SizePicker({ sizes }: { sizes: SizeStock[] }) {
+export default function SizePicker({ sizes: initialSizes }: { sizes: SizeStock[] }) {
+  const sizes = useLiveStock(initialSizes);
   const [selected, setSelected] = useState<number>(-1);
+  // Index of a selected size that sold out in a stock update.
+  const [lost, setLost] = useState<number>(-1);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const current = selected >= 0 ? sizes[selected] : undefined;
-  const canAdd = !!current;
+  const canAdd = !!current && !isSoldOut(current);
+
+  // A stock update can sell out the selected size: drop the selection and say so.
+  if (current && isSoldOut(current)) {
+    setSelected(-1);
+    setLost(selected);
+  }
+
+  const lostSize = lost >= 0 && selected < 0 ? sizes[lost] : undefined;
+  const message =
+    lostSize && isSoldOut(lostSize)
+      ? `M ${fmtSize(lostSize.size_us_men)} / W ${fmtSize(lostSize.size_us_women)} just sold out`
+      : messageFor(current);
+
+  const select = (i: number) => {
+    setSelected(i);
+    setLost(-1);
+  };
 
   // Next available (not sold-out) index from `from` in direction `step`; -1 if none.
   const findAvailable = (from: number, step: number) => {
@@ -46,11 +67,11 @@ export default function SizePicker({ sizes }: { sizes: SizeStock[] }) {
     else return;
     e.preventDefault();
     if (next < 0) return;
-    setSelected(next);
+    select(next);
     refs.current[next]?.focus();
   };
 
-  const tabStop = selected >= 0 ? selected : findAvailable(0, 1);
+  const tabStop = canAdd ? selected : findAvailable(0, 1);
 
   return (
     <section className="sizes" aria-labelledby="size-heading">
@@ -86,14 +107,16 @@ export default function SizePicker({ sizes }: { sizes: SizeStock[] }) {
               className={`size-btn size-btn--${s.stock_status}`}
               data-testid={soldOut ? "size-button-sold-out" : "size-button"}
               data-sku={s.sku}
-              onClick={soldOut ? undefined : () => setSelected(i)}
+              onClick={soldOut ? undefined : () => select(i)}
               onKeyDown={(e) => onKeyDown(e, i)}
             >
               <span className="size-btn__men">M {men}</span>
+              {/* Separate keys: a stock update swaps in a new element, so the
+                  re-centred label is not counted as a layout shift. */}
               {soldOut ? (
-                <span className="size-btn__women">Sold out</span>
+                <span key="sold-out" className="size-btn__women">Sold out</span>
               ) : (
-                <span className="size-btn__women">W {women}</span>
+                <span key="women" className="size-btn__women">W {women}</span>
               )}
               {s.stock_status === "low_stock" && <span className="size-btn__dot" aria-hidden />}
             </button>
@@ -101,7 +124,7 @@ export default function SizePicker({ sizes }: { sizes: SizeStock[] }) {
         })}
       </div>
       <p className="size-msg" data-testid="size-message" aria-live="polite">
-        {messageFor(current)}
+        {message}
       </p>
       <button type="button" className="add-btn" disabled={!canAdd} aria-disabled={!canAdd}>
         Add to Bag
