@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { fmtSize, type SizeStock } from "../lib/sizes";
 import { useLiveStock } from "../lib/useLiveStock";
 
@@ -11,12 +11,31 @@ function messageFor(size: SizeStock | undefined): string {
 
 const isSoldOut = (s: SizeStock) => s.stock_status === "sold_out";
 
-export default function SizePicker({ sizes: initialSizes }: { sizes: SizeStock[] }) {
+type Props = { sizes: SizeStock[]; productName: string; price: number };
+
+export default function SizePicker({ sizes: initialSizes, productName, price }: Props) {
   const sizes = useLiveStock(initialSizes);
   const [selected, setSelected] = useState<number>(-1);
   // Index of a selected size that sold out in a stock update.
   const [lost, setLost] = useState<number>(-1);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // Sticky bar shows once the in-page Add to Bag button is above the viewport.
+  const [barOn, setBarOn] = useState(false);
+
+  useEffect(() => {
+    const btn = addRef.current;
+    if (!btn) return;
+    // The root reaches far below the viewport, so the only edge the button can
+    // cross is the top one. A fast fling or a jump link that skips past the
+    // viewport in one frame still flips the state.
+    const io = new IntersectionObserver(([e]) => setBarOn(!e.isIntersecting), {
+      rootMargin: "0px 0px 100000px 0px",
+    });
+    io.observe(btn);
+    return () => io.disconnect();
+  }, []);
   const current = selected >= 0 ? sizes[selected] : undefined;
   const canAdd = !!current && !isSoldOut(current);
 
@@ -75,9 +94,11 @@ export default function SizePicker({ sizes: initialSizes }: { sizes: SizeStock[]
 
   return (
     <section className="sizes" aria-labelledby="size-heading">
-      <h2 id="size-heading" className="sizes__heading">
-        Select size
-      </h2>
+      <div className="sizes__head">
+        <h2 id="size-heading" className="sizes__heading" ref={headingRef}>
+          Select size
+        </h2>
+      </div>
       <div
         className="size-grid"
         data-testid="size-grid"
@@ -126,9 +147,40 @@ export default function SizePicker({ sizes: initialSizes }: { sizes: SizeStock[]
       <p className="size-msg" data-testid="size-message" aria-live="polite">
         {message}
       </p>
-      <button type="button" className="add-btn" disabled={!canAdd} aria-disabled={!canAdd}>
+      <button ref={addRef} type="button" className="add-btn" disabled={!canAdd} aria-disabled={!canAdd}>
         Add to Bag
       </button>
+
+      {/* Phone only. position: fixed and moved with transform/opacity only, so it
+          never moves page content. The page keeps room for it from first paint. */}
+      <div className={`buybar${barOn ? " is-on" : ""}`} data-testid="buy-bar" aria-hidden={!barOn} inert={!barOn}>
+        <div className="buybar__in">
+          <div className="buybar__info">
+            {/* New key per size restarts the short fade when the size changes. */}
+            <p key={current?.sku ?? "none"} className="buybar__size">
+              {current ? `M ${fmtSize(current.size_us_men)} / W ${fmtSize(current.size_us_women)}` : "Select a size"}
+            </p>
+            <p className="buybar__sub">
+              {productName} · ${price.toFixed(0)}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="buybar__btn"
+            onClick={
+              canAdd
+                ? undefined
+                : () => {
+                    // No size yet: take the shopper back to the grid instead.
+                    headingRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    refs.current[tabStop]?.focus({ preventScroll: true });
+                  }
+            }
+          >
+            {canAdd ? "Add to Bag" : "Choose size"}
+          </button>
+        </div>
+      </div>
     </section>
   );
 }
