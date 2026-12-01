@@ -1,0 +1,21 @@
+name: Speed check (live)
+
+# Runs after Vercel reports a successful production deploy.
+on:
+  deployment_status:
+
+jobs:
+  lighthouse-live:
+    if: github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production'
+    runs-on: ubuntu-latest
+    env:
+      LHCI_URL: https://pegasus-43-psi.vercel.app/
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check budget file and watched data-testid elements on the live page
+        run: node scripts/check-testids.mjs "$LHCI_URL"
+      - name: Lighthouse CI on the live page
+        run: npx --yes @lhci/cli@0.14.x autorun --config=lighthouserc.cjs
