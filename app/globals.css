@@ -85,27 +85,15 @@ h1, h2, p { margin: 0; }
   background: var(--amber);
 }
 
-.size-btn--sold_out {
+/* Sold out: disabled, greyed, dashed border, "Sold out" text. Same 48 px cell as the others. */
+.size-btn--sold_out,
+.size-btn:disabled {
   background: var(--soft);
   color: var(--soft-ink);
   border: 1px dashed var(--soft-line);
-  overflow: hidden;
+  cursor: not-allowed;
 }
 .size-btn--sold_out .size-btn__women { color: var(--soft-ink); }
-.size-btn--sold_out::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    to top right,
-    transparent calc(50% - 0.5px),
-    var(--soft-line) calc(50% - 0.5px),
-    var(--soft-line) calc(50% + 0.5px),
-    transparent calc(50% + 0.5px)
-  );
-  pointer-events: none;
-}
-.size-btn--sold_out[aria-checked="true"] { background: #dcdcdc; color: var(--ink); border-color: var(--ink); }
 
 /* Message line keeps its height when empty, so nothing below it jumps. */
 .size-msg { min-height: 20px; margin-top: 8px; font-size: 14px; line-height: 20px; color: var(--ink); }

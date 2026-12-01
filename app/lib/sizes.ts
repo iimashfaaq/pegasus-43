@@ -1,4 +1,4 @@
-import stock from "../../nike_pegasus_size_stock_b2ebb9fac7f74d6a8bb3432d7642176f.json";
+import stock from "../../Pegasus Size and Stock Snapshot, 8 December 2026.json";
 
 export type StockStatus = "in_stock" | "low_stock" | "sold_out";
 
