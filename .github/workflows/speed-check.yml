@@ -1,0 +1,23 @@
+name: Speed check
+
+on: [push]
+
+jobs:
+  lighthouse:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Check budget file and watched data-testid elements
+        run: |
+          npm run start &
+          npx --yes wait-on http://localhost:3000
+          node scripts/check-testids.mjs
+          kill %1
+      - name: Lighthouse CI
+        run: npx --yes @lhci/cli@0.14.x autorun --config=lighthouserc.cjs
