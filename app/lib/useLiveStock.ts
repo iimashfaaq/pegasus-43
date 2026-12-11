@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { applyStock, type SizeStock } from "./sizes";
+import { applyStock, type SizeStock } from "./stock";
 
 export const POLL_MS = 15_000;
 const TIMEOUT_MS = 10_000;

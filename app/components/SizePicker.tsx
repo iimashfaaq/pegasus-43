@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { fmtSize, type SizeStock } from "../lib/sizes";
+import { fmtSize, type SizeStock } from "../lib/stock";
 import { useLiveStock } from "../lib/useLiveStock";
 
 function messageFor(size: SizeStock | undefined): string {
