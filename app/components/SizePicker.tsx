@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { fmtSize, type SizeStock } from "../lib/sizes";
+import { bagCap, fmtSize, PER_CUSTOMER_LIMIT, type SizeStock } from "../lib/sizes";
 import { useLiveStock } from "../lib/useLiveStock";
 
 function messageFor(size: SizeStock | undefined): string {
@@ -13,29 +13,64 @@ const isSoldOut = (s: SizeStock) => s.stock_status === "sold_out";
 const sizeName = (s: SizeStock) => `M ${fmtSize(s.size_us_men)} / W ${fmtSize(s.size_us_women)}`;
 
 const BAG_TIMEOUT_MS = 10_000;
-const ADDED_MS = 2_500;
+const BAG_KEY = "pegasus-43-bag";
 
-// idle -> adding -> added (back to idle after ADDED_MS) | failed | sold out (stock update).
-type BagState = "idle" | "adding" | "added" | "failed";
+// idle -> adding -> idle (count goes up) | failed. Sold out comes back as a stock update.
+type BagState = "idle" | "adding" | "failed";
 
-type BagResult = "added" | "sold_out" | "failed" | "offline";
+type BagResult = { status: "added" } | { status: "limit"; max: number } | { status: "sold_out" | "failed" | "offline" };
 
-async function postToBag(sku: string): Promise<BagResult> {
-  if (!navigator.onLine) return "offline";
+// Pairs per SKU, kept in the browser so the bag survives a reload.
+type Bag = Record<string, number>;
+
+function loadBag(): Bag {
+  try {
+    const raw = JSON.parse(localStorage.getItem(BAG_KEY) ?? "{}");
+    const bag: Bag = {};
+    for (const [sku, n] of Object.entries(raw)) if (Number.isInteger(n) && (n as number) > 0) bag[sku] = n as number;
+    return bag;
+  } catch {
+    return {};
+  }
+}
+
+function saveBag(bag: Bag) {
+  try {
+    localStorage.setItem(BAG_KEY, JSON.stringify(bag));
+  } catch {
+    // Private mode or storage full: the bag still works until reload.
+  }
+}
+
+// Message when the shopper has as many of a size as they may have. Each fits one
+// line on a 320 px phone.
+function capNote(inBag: number): string {
+  return inBag >= PER_CUSTOMER_LIMIT
+    ? `Limit ${PER_CUSTOMER_LIMIT} per customer, ${inBag} in your bag`
+    : `Only ${inBag} left, and it's in your bag`;
+}
+
+async function postToBag(sku: string, qty: number): Promise<BagResult> {
+  if (!navigator.onLine) return { status: "offline" };
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), BAG_TIMEOUT_MS);
   try {
     const res = await fetch("/api/bag", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sku }),
+      body: JSON.stringify({ sku, qty }),
       cache: "no-store",
       signal: controller.signal,
     });
-    if (res.status === 409) return "sold_out";
-    return res.ok ? "added" : "failed";
+    if (res.ok) return { status: "added" };
+    if (res.status === 409) {
+      const body = await res.json().catch(() => ({}));
+      if (body.status === "limit" && Number.isInteger(body.max)) return { status: "limit", max: body.max };
+      return { status: "sold_out" };
+    }
+    return { status: "failed" };
   } catch {
-    return navigator.onLine ? "failed" : "offline";
+    return { status: navigator.onLine ? "failed" : "offline" };
   } finally {
     clearTimeout(timeout);
   }
@@ -55,8 +90,15 @@ export default function SizePicker({ sizes: initialSizes, productName, price }: 
   const [barOn, setBarOn] = useState(false);
   const [bag, setBag] = useState<BagState>("idle");
   const [bagNote, setBagNote] = useState("");
-  const addedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(addedTimer.current), []);
+  const [bagItems, setBagItems] = useState<Bag>({});
+  // Read after mount: the server render has no bag, and the label swap moves nothing.
+  useEffect(() => setBagItems(loadBag()), []);
+  const setCount = (sku: string, n: number) =>
+    setBagItems((prev) => {
+      const next = { ...prev, [sku]: n };
+      saveBag(next);
+      return next;
+    });
 
   useEffect(() => {
     const btn = addRef.current;
@@ -92,18 +134,31 @@ export default function SizePicker({ sizes: initialSizes, productName, price }: 
     }
   };
 
+  const inBag = current ? (bagItems[current.sku] ?? 0) : 0;
+
   const addToBag = async () => {
     if (!current || !canAdd || bag === "adding") return;
     const size = current;
-    clearTimeout(addedTimer.current);
+    // Already holding as many as allowed: say so without asking the server.
+    if (inBag >= bagCap(size)) {
+      setBagNote(capNote(inBag));
+      return;
+    }
     setBag("adding");
     setBagNote("");
-    const result = await postToBag(size.sku);
-    if (result === "added") {
-      setBag("added");
-      setBagNote(`Added ${sizeName(size)} to your bag`);
-      addedTimer.current = setTimeout(() => setBag("idle"), ADDED_MS);
-    } else if (result === "sold_out") {
+    const result = await postToBag(size.sku, inBag + 1);
+    if (result.status === "added") {
+      const n = inBag + 1;
+      setCount(size.sku, n);
+      setBag("idle");
+      setBagNote(n >= bagCap(size) ? capNote(n) : `Added ${sizeName(size)} · ${n} in bag`);
+    } else if (result.status === "limit") {
+      // Stock fell since the page loaded: keep what fits, and say how many that is.
+      const n = Math.min(inBag, result.max);
+      if (n !== inBag) setCount(size.sku, n);
+      setBag("idle");
+      setBagNote(capNote(n));
+    } else if (result.status === "sold_out") {
       // The server knows better: mark it sold out, which clears the selection and
       // shows "just sold out" through the same path as a stock update.
       setBag("idle");
@@ -112,7 +167,7 @@ export default function SizePicker({ sizes: initialSizes, productName, price }: 
     } else {
       setBag("failed");
       setBagNote(
-        result === "offline"
+        result.status === "offline"
           ? "You're offline. Reconnect and try again."
           : "Couldn't add to bag. Please try again.",
       );
@@ -120,7 +175,7 @@ export default function SizePicker({ sizes: initialSizes, productName, price }: 
   };
 
   const busy = bag === "adding";
-  const addLabel = bag === "adding" ? "Adding…" : bag === "added" ? "Added ✓" : "Add to Bag";
+  const addLabel = bag === "adding" ? "Adding…" : inBag > 0 ? `Added · ${inBag}` : "Add to Bag";
 
   // Next available (not sold-out) index from `from` in direction `step`; -1 if none.
   const findAvailable = (from: number, step: number) => {

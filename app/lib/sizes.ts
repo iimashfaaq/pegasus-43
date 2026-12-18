@@ -62,6 +62,14 @@ export const bundledStock: StockLevel[] = sizes.map(({ sku, stock_status, stock_
   stock_quantity,
 }));
 
+// Launch rule: each shopper can have at most this many pairs of one size in the bag.
+export const PER_CUSTOMER_LIMIT = 2;
+
+// Most pairs of this size one shopper may hold: the launch limit, or less if stock is lower.
+// Deliberately never larger than PER_CUSTOMER_LIMIT, so the cap never reveals stock depth.
+export const bagCap = (s: Pick<SizeStock, "stock_status" | "stock_quantity">) =>
+  s.stock_status === "sold_out" ? 0 : Math.min(PER_CUSTOMER_LIMIT, s.stock_quantity);
+
 export const product = {
   name: sizes[0].product_name,
   colorway: sizes[0].colorway,
