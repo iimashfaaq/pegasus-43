@@ -10,11 +10,41 @@ function messageFor(size: SizeStock | undefined): string {
 }
 
 const isSoldOut = (s: SizeStock) => s.stock_status === "sold_out";
+const sizeName = (s: SizeStock) => `M ${fmtSize(s.size_us_men)} / W ${fmtSize(s.size_us_women)}`;
+
+const BAG_TIMEOUT_MS = 10_000;
+const ADDED_MS = 2_500;
+
+// idle -> adding -> added (back to idle after ADDED_MS) | failed | sold out (stock update).
+type BagState = "idle" | "adding" | "added" | "failed";
+
+type BagResult = "added" | "sold_out" | "failed" | "offline";
+
+async function postToBag(sku: string): Promise<BagResult> {
+  if (!navigator.onLine) return "offline";
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), BAG_TIMEOUT_MS);
+  try {
+    const res = await fetch("/api/bag", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sku }),
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    if (res.status === 409) return "sold_out";
+    return res.ok ? "added" : "failed";
+  } catch {
+    return navigator.onLine ? "failed" : "offline";
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 type Props = { sizes: SizeStock[]; productName: string; price: number };
 
 export default function SizePicker({ sizes: initialSizes, productName, price }: Props) {
-  const sizes = useLiveStock(initialSizes);
+  const { sizes, stale, apply } = useLiveStock(initialSizes);
   const [selected, setSelected] = useState<number>(-1);
   // Index of a selected size that sold out in a stock update.
   const [lost, setLost] = useState<number>(-1);
@@ -23,6 +53,10 @@ export default function SizePicker({ sizes: initialSizes, productName, price }: 
   const headingRef = useRef<HTMLHeadingElement>(null);
   // Sticky bar shows once the in-page Add to Bag button is above the viewport.
   const [barOn, setBarOn] = useState(false);
+  const [bag, setBag] = useState<BagState>("idle");
+  const [bagNote, setBagNote] = useState("");
+  const addedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(addedTimer.current), []);
 
   useEffect(() => {
     const btn = addRef.current;
@@ -47,14 +81,46 @@ export default function SizePicker({ sizes: initialSizes, productName, price }: 
 
   const lostSize = lost >= 0 && selected < 0 ? sizes[lost] : undefined;
   const message =
-    lostSize && isSoldOut(lostSize)
-      ? `M ${fmtSize(lostSize.size_us_men)} / W ${fmtSize(lostSize.size_us_women)} just sold out`
-      : messageFor(current);
+    lostSize && isSoldOut(lostSize) ? `${sizeName(lostSize)} just sold out` : bagNote || messageFor(current);
 
   const select = (i: number) => {
     setSelected(i);
     setLost(-1);
+    if (bag !== "adding") {
+      setBag("idle");
+      setBagNote("");
+    }
   };
+
+  const addToBag = async () => {
+    if (!current || !canAdd || bag === "adding") return;
+    const size = current;
+    clearTimeout(addedTimer.current);
+    setBag("adding");
+    setBagNote("");
+    const result = await postToBag(size.sku);
+    if (result === "added") {
+      setBag("added");
+      setBagNote(`Added ${sizeName(size)} to your bag`);
+      addedTimer.current = setTimeout(() => setBag("idle"), ADDED_MS);
+    } else if (result === "sold_out") {
+      // The server knows better: mark it sold out, which clears the selection and
+      // shows "just sold out" through the same path as a stock update.
+      setBag("idle");
+      setBagNote("");
+      apply([{ sku: size.sku, stock_status: "sold_out", stock_quantity: 0 }]);
+    } else {
+      setBag("failed");
+      setBagNote(
+        result === "offline"
+          ? "You're offline. Reconnect and try again."
+          : "Couldn't add to bag. Please try again.",
+      );
+    }
+  };
+
+  const busy = bag === "adding";
+  const addLabel = bag === "adding" ? "Adding…" : bag === "added" ? "Added ✓" : "Add to Bag";
 
   // Next available (not sold-out) index from `from` in direction `step`; -1 if none.
   const findAvailable = (from: number, step: number) => {
@@ -98,6 +164,10 @@ export default function SizePicker({ sizes: initialSizes, productName, price }: 
         <h2 id="size-heading" className="sizes__heading" ref={headingRef}>
           Select size
         </h2>
+        {/* Always in the DOM with a fixed height, so showing it moves nothing. */}
+        <p className="sizes__stale" data-testid="stock-stale" role="status">
+          {stale ? "Stock may be out of date" : ""}
+        </p>
       </div>
       <div
         className="size-grid"
@@ -145,10 +215,25 @@ export default function SizePicker({ sizes: initialSizes, productName, price }: 
         })}
       </div>
       <p className="size-msg" data-testid="size-message" aria-live="polite">
-        {message}
+        {/* New element per message: replacing text in place after a network reply
+            is counted as a (tiny) layout shift; swapping the node is not. */}
+        {message && <span key={message}>{message}</span>}
       </p>
-      <button ref={addRef} type="button" className="add-btn" disabled={!canAdd} aria-disabled={!canAdd}>
-        Add to Bag
+      {/* Fixed size in every state, so the label change never shifts the page.
+          aria-disabled (not disabled) while adding keeps focus on the button. */}
+      <button
+        ref={addRef}
+        type="button"
+        className="add-btn"
+        data-testid="add-to-bag"
+        data-state={bag}
+        disabled={!canAdd}
+        aria-disabled={busy || undefined}
+        aria-busy={busy || undefined}
+        onClick={addToBag}
+      >
+        {/* New element per label, for the same reason as the message line. */}
+        <span key={addLabel}>{addLabel}</span>
       </button>
 
       {/* Phone only. position: fixed and moved with transform/opacity only, so it
@@ -158,7 +243,7 @@ export default function SizePicker({ sizes: initialSizes, productName, price }: 
           <div className="buybar__info">
             {/* New key per size restarts the short fade when the size changes. */}
             <p key={current?.sku ?? "none"} className="buybar__size">
-              {current ? `M ${fmtSize(current.size_us_men)} / W ${fmtSize(current.size_us_women)}` : "Select a size"}
+              {current ? sizeName(current) : "Select a size"}
             </p>
             <p className="buybar__sub">
               {productName} · ${price.toFixed(0)}
@@ -167,9 +252,12 @@ export default function SizePicker({ sizes: initialSizes, productName, price }: 
           <button
             type="button"
             className="buybar__btn"
+            data-state={canAdd ? bag : undefined}
+            aria-disabled={(canAdd && busy) || undefined}
+            aria-busy={(canAdd && busy) || undefined}
             onClick={
               canAdd
-                ? undefined
+                ? addToBag
                 : () => {
                     // No size yet: take the shopper back to the grid instead.
                     headingRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -177,7 +265,7 @@ export default function SizePicker({ sizes: initialSizes, productName, price }: 
                   }
             }
           >
-            {canAdd ? "Add to Bag" : "Choose size"}
+            <span key={canAdd ? addLabel : "choose"}>{canAdd ? addLabel : "Choose size"}</span>
           </button>
         </div>
       </div>

@@ -36,6 +36,32 @@ export function applyStock(list: SizeStock[], levels: StockLevel[]): SizeStock[]
   });
 }
 
+const STATUSES: readonly StockStatus[] = ["in_stock", "low_stock", "sold_out"];
+
+// Checks untrusted stock data (a network reply or a file someone edited). Returns
+// null unless it is an array of well-formed stock rows, so callers can fall back
+// to the last good stock instead of crashing the page.
+export function parseStockLevels(data: unknown): StockLevel[] | null {
+  if (!Array.isArray(data)) return null;
+  const levels: StockLevel[] = [];
+  for (const row of data) {
+    if (typeof row !== "object" || row === null) return null;
+    const { sku, stock_status, stock_quantity } = row as Record<string, unknown>;
+    if (typeof sku !== "string") return null;
+    if (!STATUSES.includes(stock_status as StockStatus)) return null;
+    if (typeof stock_quantity !== "number" || !Number.isFinite(stock_quantity) || stock_quantity < 0) return null;
+    levels.push({ sku, stock_status: stock_status as StockStatus, stock_quantity });
+  }
+  return levels;
+}
+
+// Stock as bundled at build time. Used when the live source fails.
+export const bundledStock: StockLevel[] = sizes.map(({ sku, stock_status, stock_quantity }) => ({
+  sku,
+  stock_status,
+  stock_quantity,
+}));
+
 export const product = {
   name: sizes[0].product_name,
   colorway: sizes[0].colorway,
