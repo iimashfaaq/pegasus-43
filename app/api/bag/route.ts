@@ -13,11 +13,12 @@ const known = new Set(sizes.map((s) => s.sku));
 const noStore = { "Cache-Control": "no-store" };
 
 export async function POST(req: Request) {
-  let body: { sku?: unknown; qty?: unknown } = {};
+  let body: unknown;
   try {
     body = await req.json();
   } catch {}
-  const { sku, qty } = body;
+  // Any JSON is accepted by req.json(), including null or a number: check the shape.
+  const { sku, qty } = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
   if (typeof sku !== "string" || !known.has(sku) || !Number.isInteger(qty) || (qty as number) < 1) {
     return Response.json({ status: "invalid" }, { status: 400, headers: noStore });
   }

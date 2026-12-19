@@ -74,7 +74,7 @@ body { padding-bottom: calc(var(--bar-h) + env(safe-area-inset-bottom)); }
 
 /* ---------- Size picker ---------- */
 .sizes { margin-top: 24px; }
-.sizes__head { display: flex; justify-content: space-between; align-items: baseline; height: 24px; margin-bottom: 8px; }
+.sizes__head { display: flex; justify-content: space-between; align-items: flex-start; height: 24px; margin-bottom: 8px; }
 .sizes__heading { font-size: 16px; line-height: 24px; font-weight: 500; scroll-margin-top: 16px; }
 /* Stale-stock notice: shares the heading's fixed 24 px row, so it never adds height. */
 .sizes__stale { height: 24px; font-size: 13px; line-height: 24px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
