@@ -76,6 +76,55 @@ async function postToBag(sku: string, qty: number): Promise<BagResult> {
   }
 }
 
+type StepperProps = {
+  variant: "page" | "bar";
+  name: string;
+  count: number;
+  atCap: boolean;
+  busy: boolean;
+  onAdd: () => void;
+  onRemove: () => void;
+  plusRef: (el: HTMLButtonElement | null) => void;
+  minusRef: (el: HTMLButtonElement | null) => void;
+};
+
+// Replaces Add to Bag once a pair of the size is in the bag: − count +, in exactly
+// the box the button had, so swapping one for the other moves nothing.
+function Stepper({ variant, name, count, atCap, busy, onAdd, onRemove, plusRef, minusRef }: StepperProps) {
+  const label = busy ? "Adding…" : `${count} in bag`;
+  return (
+    <div className={`stepper stepper--${variant}`} role="group" aria-label={`${name} in your bag`} data-testid={`bag-stepper-${variant}`}>
+      <button
+        ref={minusRef}
+        type="button"
+        className="stepper__btn"
+        data-testid={`bag-remove-${variant}`}
+        aria-label={count === 1 ? `Remove ${name} from bag` : `Remove one pair of ${name}`}
+        disabled={busy}
+        onClick={onRemove}
+      >
+        <span aria-hidden="true">−</span>
+      </button>
+      <span className="stepper__count" data-testid={`bag-count-${variant}`}>
+        <span key={label}>{label}</span>
+      </span>
+      <button
+        ref={plusRef}
+        type="button"
+        className="stepper__btn"
+        data-testid={`bag-add-${variant}`}
+        aria-label={`Add another pair of ${name}`}
+        // aria-disabled, not disabled: a tap at the cap still explains the limit.
+        aria-disabled={atCap || busy || undefined}
+        aria-busy={busy || undefined}
+        onClick={onAdd}
+      >
+        <span aria-hidden="true">+</span>
+      </button>
+    </div>
+  );
+}
+
 type Props = { sizes: SizeStock[]; productName: string; price: number };
 
 export default function SizePicker({ sizes: initialSizes, productName, price }: Props) {
@@ -84,7 +133,14 @@ export default function SizePicker({ sizes: initialSizes, productName, price }: 
   // Index of a selected size that sold out in a stock update.
   const [lost, setLost] = useState<number>(-1);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  const addRef = useRef<HTMLButtonElement>(null);
+  // The slot that holds Add to Bag or the stepper. Watched for the sticky bar.
+  const addRef = useRef<HTMLDivElement>(null);
+  // Focus targets that come and go as the button and stepper swap.
+  const focusEls = useRef<Record<string, HTMLButtonElement | null>>({});
+  const pendingFocus = useRef<string | null>(null);
+  const focusRef = (key: string) => (el: HTMLButtonElement | null) => {
+    focusEls.current[key] = el;
+  };
   const headingRef = useRef<HTMLHeadingElement>(null);
   // Sticky bar shows once the in-page Add to Bag button is above the viewport.
   const [barOn, setBarOn] = useState(false);
@@ -96,6 +152,7 @@ export default function SizePicker({ sizes: initialSizes, productName, price }: 
   const setCount = (sku: string, n: number) =>
     setBagItems((prev) => {
       const next = { ...prev, [sku]: n };
+      if (n <= 0) delete next[sku];
       saveBag(next);
       return next;
     });
@@ -136,8 +193,29 @@ export default function SizePicker({ sizes: initialSizes, productName, price }: 
 
   const inBag = current ? (bagItems[current.sku] ?? 0) : 0;
 
-  const addToBag = async () => {
+  // After the button and the stepper swap, put focus where the shopper's tap was.
+  useEffect(() => {
+    const key = pendingFocus.current;
+    const el = key ? focusEls.current[key] : null;
+    // The target may not exist yet (still "Adding…"): try again on the next render.
+    if (!el) return;
+    pendingFocus.current = null;
+    el.focus({ preventScroll: true });
+  });
+
+  // `from` says which control was used ("page" or "bar"), to keep focus there.
+  const removeFromBag = (from: "page" | "bar") => {
+    if (!current || inBag <= 0 || bag === "adding") return;
+    const n = inBag - 1;
+    setCount(current.sku, n);
+    setBag("idle");
+    setBagNote(n > 0 ? `Removed one · ${n} in bag` : `Removed ${sizeName(current)} from your bag`);
+    if (n === 0) pendingFocus.current = `add-${from}`;
+  };
+
+  const addToBag = async (from: "page" | "bar" = "page") => {
     if (!current || !canAdd || bag === "adding") return;
+    if (inBag === 0) pendingFocus.current = `plus-${from}`;
     const size = current;
     // Already holding as many as allowed: say so without asking the server.
     if (inBag >= bagCap(size)) {
@@ -147,6 +225,8 @@ export default function SizePicker({ sizes: initialSizes, productName, price }: 
     setBag("adding");
     setBagNote("");
     const result = await postToBag(size.sku, inBag + 1);
+    // Only a successful add brings up the stepper to move focus into.
+    if (result.status !== "added") pendingFocus.current = null;
     if (result.status === "added") {
       const n = inBag + 1;
       setCount(size.sku, n);
@@ -175,7 +255,11 @@ export default function SizePicker({ sizes: initialSizes, productName, price }: 
   };
 
   const busy = bag === "adding";
-  const addLabel = bag === "adding" ? "Adding…" : inBag > 0 ? `Added · ${inBag}` : "Add to Bag";
+  const atCap = !!current && inBag >= bagCap(current);
+  // Stepper once this size is in the bag. While the first pair is being added
+  // the button stays, showing "Adding…".
+  const showStepper = canAdd && inBag > 0;
+  const addLabel = bag === "adding" ? "Adding…" : "Add to Bag";
 
   // Next available (not sold-out) index from `from` in direction `step`; -1 if none.
   const findAvailable = (from: number, step: number) => {
@@ -274,22 +358,38 @@ export default function SizePicker({ sizes: initialSizes, productName, price }: 
             is counted as a (tiny) layout shift; swapping the node is not. */}
         {message && <span key={message}>{message}</span>}
       </p>
-      {/* Fixed size in every state, so the label change never shifts the page.
-          aria-disabled (not disabled) while adding keeps focus on the button. */}
-      <button
-        ref={addRef}
-        type="button"
-        className="add-btn"
-        data-testid="add-to-bag"
-        data-state={bag}
-        disabled={!canAdd}
-        aria-disabled={busy || undefined}
-        aria-busy={busy || undefined}
-        onClick={addToBag}
-      >
-        {/* New element per label, for the same reason as the message line. */}
-        <span key={addLabel}>{addLabel}</span>
-      </button>
+      {/* Fixed 56 px slot: the button and the stepper both fill it exactly. */}
+      <div ref={addRef} className="add-slot">
+        {showStepper ? (
+          <Stepper
+            variant="page"
+            name={sizeName(current!)}
+            count={inBag}
+            atCap={atCap}
+            busy={busy}
+            onAdd={() => addToBag("page")}
+            onRemove={() => removeFromBag("page")}
+            plusRef={focusRef("plus-page")}
+            minusRef={focusRef("minus-page")}
+          />
+        ) : (
+          /* aria-disabled (not disabled) while adding keeps focus on the button. */
+          <button
+            ref={focusRef("add-page")}
+            type="button"
+            className="add-btn"
+            data-testid="add-to-bag"
+            data-state={bag}
+            disabled={!canAdd}
+            aria-disabled={busy || undefined}
+            aria-busy={busy || undefined}
+            onClick={() => addToBag("page")}
+          >
+            {/* New element per label, for the same reason as the message line. */}
+            <span key={addLabel}>{addLabel}</span>
+          </button>
+        )}
+      </div>
 
       {/* Phone only. position: fixed and moved with transform/opacity only, so it
           never moves page content. The page keeps room for it from first paint. */}
@@ -304,7 +404,21 @@ export default function SizePicker({ sizes: initialSizes, productName, price }: 
               {productName} · ${price.toFixed(0)}
             </p>
           </div>
+          {showStepper ? (
+            <Stepper
+              variant="bar"
+              name={sizeName(current!)}
+              count={inBag}
+              atCap={atCap}
+              busy={busy}
+              onAdd={() => addToBag("bar")}
+              onRemove={() => removeFromBag("bar")}
+              plusRef={focusRef("plus-bar")}
+              minusRef={focusRef("minus-bar")}
+            />
+          ) : (
           <button
+            ref={focusRef("add-bar")}
             type="button"
             className="buybar__btn"
             data-state={canAdd ? bag : undefined}
@@ -312,7 +426,7 @@ export default function SizePicker({ sizes: initialSizes, productName, price }: 
             aria-busy={(canAdd && busy) || undefined}
             onClick={
               canAdd
-                ? addToBag
+                ? () => addToBag("bar")
                 : () => {
                     // No size yet: take the shopper back to the grid instead.
                     headingRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -322,6 +436,7 @@ export default function SizePicker({ sizes: initialSizes, productName, price }: 
           >
             <span key={canAdd ? addLabel : "choose"}>{canAdd ? addLabel : "Choose size"}</span>
           </button>
+          )}
         </div>
       </div>
     </section>

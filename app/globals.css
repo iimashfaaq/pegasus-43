@@ -153,6 +153,25 @@ body { padding-bottom: calc(var(--bar-h) + env(safe-area-inset-bottom)); }
 }
 .add-btn:disabled { background: #cfcfcf; color: #6b6b6b; cursor: not-allowed; }
 .add-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* Holds Add to Bag or the stepper; same box either way. */
+.add-slot { height: 56px; margin-top: 16px; }
+.add-slot .add-btn { margin-top: 0; }
+
+/* − count + stepper. Buttons stay square and at least 44 px. */
+.stepper {
+  display: grid; grid-template-columns: 56px 1fr 56px; align-items: center;
+  height: 56px; border: 1px solid var(--ink); border-radius: 28px; overflow: hidden;
+}
+.stepper--bar { flex: none; width: 168px; height: 48px; grid-template-columns: 48px 1fr 48px; border-radius: 24px; }
+.stepper__btn {
+  height: 100%; min-width: 44px; border: 0; background: var(--ink); color: var(--paper);
+  font: inherit; font-size: 22px; line-height: 1; cursor: pointer;
+}
+.stepper__btn:disabled, .stepper__btn[aria-disabled="true"] { background: #cfcfcf; color: #6b6b6b; cursor: not-allowed; }
+.stepper__btn:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; box-shadow: inset 0 0 0 4px var(--paper); }
+.stepper__count { text-align: center; font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; }
+.stepper--bar .stepper__count { font-size: 14px; }
 .add-btn[aria-busy="true"], .buybar__btn[aria-busy="true"] { cursor: progress; opacity: 0.8; }
 
 /* ---------- Sticky buy bar (phone) ----------
