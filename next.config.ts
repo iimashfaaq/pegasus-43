@@ -36,8 +36,12 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  // /api/stock reads the snapshot at request time, so ship the file with it.
-  outputFileTracingIncludes: { "/api/stock": ["./Pegasus Size and Stock Snapshot, 8 December 2026.json"] },
+  // /api/stock and /api/bag read the snapshot at request time, so ship the file with them.
+  outputFileTracingIncludes: {
+    "/api/stock": ["./Pegasus Size and Stock Snapshot, 8 December 2026.json"],
+    "/api/bag": ["./Pegasus Size and Stock Snapshot, 8 December 2026.json"],
+  },
+  poweredByHeader: false,
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

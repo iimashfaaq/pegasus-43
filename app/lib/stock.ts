@@ -39,4 +39,39 @@ export function applyStock(list: SizeStock[], levels: StockLevel[]): SizeStock[]
   });
 }
 
+const STATUSES: readonly StockStatus[] = ["in_stock", "low_stock", "sold_out"];
+
+// Checks untrusted stock data (a network reply or a file someone edited). Returns
+// null unless it is an array of well-formed stock rows, so callers can fall back
+// to the last good stock instead of crashing the page. stock_quantity may be null,
+// as publicLevel sends it for sizes that are not low stock.
+export function parseStockLevels(data: unknown): StockLevel[] | null {
+  if (!Array.isArray(data)) return null;
+  const levels: StockLevel[] = [];
+  for (const row of data) {
+    if (typeof row !== "object" || row === null) return null;
+    const { sku, stock_status, stock_quantity } = row as Record<string, unknown>;
+    if (typeof sku !== "string") return null;
+    if (!STATUSES.includes(stock_status as StockStatus)) return null;
+    const qtyOk =
+      stock_quantity === null ||
+      (typeof stock_quantity === "number" && Number.isFinite(stock_quantity) && stock_quantity >= 0);
+    if (!qtyOk) return null;
+    levels.push({ sku, stock_status: stock_status as StockStatus, stock_quantity: stock_quantity as number | null });
+  }
+  return levels;
+}
+
+// Launch rule: each shopper can have at most this many pairs of one size in the bag.
+export const PER_CUSTOMER_LIMIT = 2;
+
+// Most pairs of this size one shopper may hold: the launch limit, or less if a
+// low-stock size has fewer left. Never larger than PER_CUSTOMER_LIMIT, so the cap
+// never reveals stock depth. Counts are only known for low-stock sizes (publicLevel).
+export function bagCap({ stock_status, stock_quantity }: Pick<StockLevel, "stock_status" | "stock_quantity">): number {
+  if (stock_status === "sold_out") return 0;
+  if (stock_status === "low_stock" && stock_quantity !== null) return Math.min(PER_CUSTOMER_LIMIT, stock_quantity);
+  return PER_CUSTOMER_LIMIT;
+}
+
 export const fmtSize = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
