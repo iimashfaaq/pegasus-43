@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { bagCap, fmtSize, PER_CUSTOMER_LIMIT, type SizeStock } from "../lib/sizes";
+import { bagCap, fmtSize, PER_CUSTOMER_LIMIT, type SizeStock } from "../lib/stock";
 import { useLiveStock } from "../lib/useLiveStock";
 
 function messageFor(size: SizeStock | undefined): string {

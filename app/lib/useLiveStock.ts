@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { applyStock, parseStockLevels, type SizeStock, type StockLevel } from "./sizes";
+import { applyStock, parseStockLevels, type SizeStock, type StockLevel } from "./stock";
 
 export const POLL_MS = 15_000;
 const MAX_POLL_MS = 120_000;

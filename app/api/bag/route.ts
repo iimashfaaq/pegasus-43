@@ -1,4 +1,5 @@
-import { bagCap, sizes } from "../../lib/sizes";
+import { sizes } from "../../lib/sizes";
+import { bagCap } from "../../lib/stock";
 import { getStock } from "../../lib/stock-source";
 
 // Stand-in for a real cart service. The bag itself lives in the shopper's browser;

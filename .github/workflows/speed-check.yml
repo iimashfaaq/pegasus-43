@@ -2,6 +2,10 @@ name: Speed check
 
 on: [push]
 
+# Read-only token: this workflow only checks out code and runs local checks.
+permissions:
+  contents: read
+
 jobs:
   lighthouse:
     runs-on: ubuntu-latest
@@ -16,8 +20,8 @@ jobs:
       - name: Check budget file and watched data-testid elements
         run: |
           npm run start &
-          npx --yes wait-on http://localhost:3000
+          npx --no-install wait-on http://localhost:3000
           node scripts/check-testids.mjs
           kill %1
       - name: Lighthouse CI
-        run: npx --yes @lhci/cli@0.14.x autorun --config=lighthouserc.cjs
+        run: npx --no-install lhci autorun --config=lighthouserc.cjs
